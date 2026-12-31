@@ -1,0 +1,36 @@
+# PUMA (Vizzo et al., ICRA 2021) headless demo, on top of the authors' image.
+#
+# Build (from the repository root):
+#   docker build -f docker/Dockerfile.demo -t puma:demo .
+#
+# Run on the authors' Mai City data (92 MB download, no registration):
+#   docker run --rm -v <out>:/out --entrypoint python3 puma:demo \
+#       /opt/puma/demo/mai_city.py
+#
+# Run on KITTI odometry (<kitti> has sequences/ and poses/):
+#   docker run --rm -v <kitti>:/data:ro -v <out>:/out puma:demo 07
+#
+# <out> must be writable by uid 1000 (or add --user "$(id -u):$(id -g)" and
+# -e HOME=/tmp). About 5 to 8 s per scan on 3 cores: 2.5 hours for sequence 07.
+# Add a number of scans after the sequence for a quick check: "07 40".
+#
+# This file starts from the image ignaciovizzo/puma that the authors pushed on
+# 2022-04-04, pinned by digest: all of PUMA and its dependencies come from it.
+# (docker/builder/Dockerfile does not build today, see issue #20.)
+FROM ignaciovizzo/puma@sha256:fbca945e0a627551e9830e51424e5eddf4254e3d546d67fc98e852e957db5cd7
+
+# The image has libembree.so.2 in /usr/local/lib but no linker cache entry, so
+# "import pyembree" fails. docker/apps/Dockerfile does not have this
+# problem, because apt-get install runs ldconfig.
+RUN ldconfig && python3 -c "import trimesh; assert trimesh.ray.has_embree"
+
+COPY apps /opt/puma/apps
+COPY docker/demo /opt/puma/demo
+
+RUN useradd --create-home --uid 1000 puma \
+    && mkdir -p /out && chown puma:puma /out
+USER puma
+ENV MPLBACKEND=Agg DATASETS=/data OUT_DIR=/out
+WORKDIR /opt/puma/apps
+ENTRYPOINT ["bash", "/opt/puma/demo/run_demo.sh"]
+CMD ["07"]
